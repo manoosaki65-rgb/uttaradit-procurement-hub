@@ -7,8 +7,21 @@ import styles from "./personnel.module.css";
 type Staff = { name: string; position: string; workplace: string };
 const DIRECTORY = "/personnel-2570-directory.json";
 
-type CommitteeSet = { id: string; title: string; heading: string; members: Staff[] };
+type CommitteeSet = { id: string; title: string; heading: string; members: Staff[]; creator?: string; createdAt?: string; updatedAt?: string };
 const COMMITTEE_STORAGE = "personnel-2570-committee-sets-v1";
+const CREATOR_STORAGE = COMMITTEE_STORAGE + "-creator";
+function bangkokDay(value?: string | Date): string {
+  if (!value) return "";
+  const date = new Date(value instanceof Date ? value.getTime() : value);
+  if (!Number.isFinite(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
+  const get=(key:string)=>parts.find(p=>p.type===key)?.value||"";
+  return get("year")+"-"+get("month")+"-"+get("day");
+}
+function committeeDateLabel(value?:string):string {
+  if(!value || !bangkokDay(value)) return "ไม่ทราบวันที่สร้าง";
+  return new Intl.DateTimeFormat("th-TH-u-nu-latn",{timeZone:"Asia/Bangkok",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(value));
+}
 const roles = ["ประธานกรรมการ", "กรรมการ คนที่ 1", "กรรมการ คนที่ 2"];
 const committeeHeadings = ["คณะกรรมการตรวจรับพัสดุ", "คณะกรรมการกำหนด Spec.", "คณะกรรมการผู้พิจารณาผล", "ผู้ควบคุมงาน"];
 const staffKey = (p: Staff) => JSON.stringify([p.name,p.position,p.workplace]);
@@ -125,6 +138,10 @@ export default function Personnel2570() {
   const [committeeSets,setCommitteeSets] = useState<CommitteeSet[]>([]);
   const [selected,setSelected] = useState<string[]>([]);
   const [job,setJob] = useState("");
+  const [creator,setCreator] = useState("");
+  const [rememberedCreator,setRememberedCreator] = useState("");
+  const [dateFilter,setDateFilter] = useState("");
+  const [creatorFilter,setCreatorFilter] = useState("");
   const [heading,setHeading] = useState("คณะกรรมการตรวจรับพัสดุ");
   const [members,setMembers] = useState<(Staff|null)[]>([null,null,null]);
   const [memberQueries,setMemberQueries] = useState(["","",""]);
@@ -165,6 +182,8 @@ export default function Personnel2570() {
 
   useEffect(()=>{
     try {
+      const lastCreator=localStorage.getItem(CREATOR_STORAGE)||"";
+      setRememberedCreator(lastCreator);setCreator(lastCreator);
       const raw = localStorage.getItem(COMMITTEE_STORAGE);
       if (raw) {
         const list = JSON.parse(raw);
@@ -185,8 +204,8 @@ export default function Personnel2570() {
     try { localStorage.setItem(COMMITTEE_STORAGE,JSON.stringify(next)); setCommitteeSets(next); return true; }
     catch { setCommitteeMessage("บันทึกไม่ได้ กรุณาตรวจสอบพื้นที่จัดเก็บของเบราว์เซอร์"); return false; }
   }
-  function newCommittee() { setMemberCount(3);setJob("");setHeading("คณะกรรมการตรวจรับพัสดุ");setMembers([null,null,null]);setMemberQueries(["","",""]);setEditing(null);setCommitteeMessage("");setCommitteeMode("create"); }
-  function editCommittee(item: CommitteeSet) {setMemberCount(item.members.length);setJob(item.title);setHeading(item.heading);setMembers([...item.members,...Array.from({length:3-item.members.length},()=>null)]);setMemberQueries([...item.members.map(p=>p.name),...Array.from({length:3-item.members.length},()=>"")]);setEditing(item.id);setCommitteeMessage("");setCommitteeMode("create");}
+  function newCommittee() { setCreator(rememberedCreator);setMemberCount(3);setJob("");setHeading("คณะกรรมการตรวจรับพัสดุ");setMembers([null,null,null]);setMemberQueries(["","",""]);setEditing(null);setCommitteeMessage("");setCommitteeMode("create"); }
+  function editCommittee(item: CommitteeSet) {setCreator(typeof item.creator==="string"?item.creator:"");setMemberCount(item.members.length);setJob(item.title);setHeading(item.heading);setMembers([...item.members,...Array.from({length:3-item.members.length},()=>null)]);setMemberQueries([...item.members.map(p=>p.name),...Array.from({length:3-item.members.length},()=>"")]);setEditing(item.id);setCommitteeMessage("");setCommitteeMode("create");}
   function saveCommittee() {
     if (!job.trim()) {setCommitteeMessage("ยังไม่ได้กรอกชื่องาน / รายการ");document.getElementById("committee-job")?.focus();return;}
     if (!heading.trim()) {setCommitteeMessage("ยังไม่ได้กรอกหัวข้อที่พิมพ์ติดหน้าแฟ้ม");document.getElementById("committee-heading")?.focus();return;}
@@ -194,11 +213,17 @@ export default function Personnel2570() {
     if (missing!==-1) {setCommitteeMessage("ยังไม่ได้เลือกรายชื่อ: "+roles[missing]);document.getElementById("committee-member-"+missing)?.focus();return;}
     const chosen = members.slice(0,memberCount).filter((p):p is Staff=>p!==null);
     if (new Set(chosen.map(staffKey)).size!==memberCount) {setCommitteeMessage("รายชื่อกรรมการต้องไม่ซ้ำกัน");return;}
-    const item: CommitteeSet = {id:editing || (typeof crypto.randomUUID==="function"?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2)),title:job.trim(),heading:heading.trim(),members:chosen};
+    const previous=editing?committeeSets.find(p=>p.id===editing):undefined;
+    const now=new Date().toISOString();
+    const item: CommitteeSet = {id:editing || (typeof crypto.randomUUID==="function"?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2)),title:job.trim(),heading:heading.trim(),members:chosen,creator:creator.trim(),createdAt:previous?previous.createdAt:now,updatedAt:now};
     const next = editing ? committeeSets.map(p=>p.id===editing?item:p) : [...committeeSets,item];
-    if (persistCommittee(next)) {try{localStorage.setItem(COMMITTEE_STORAGE+"-last",item.id);}catch{}setSelected(old=>Array.from(new Set([...old,item.id])));setCommitteeMessage("บันทึกชุดเรียบร้อย");setCommitteeMode("register");requestAnimationFrame(()=>document.getElementById("committee-panel")?.scrollIntoView({block:"start",behavior:"smooth"}));}
+    if (persistCommittee(next)) {try{localStorage.setItem(COMMITTEE_STORAGE+"-last",item.id);if(!editing&&creator.trim())localStorage.setItem(CREATOR_STORAGE,creator.trim());}catch{}if(!editing&&creator.trim())setRememberedCreator(creator.trim());setDateFilter("");setCreatorFilter("");setSelected(old=>Array.from(new Set([...old,item.id])));setCommitteeMessage("บันทึกชุดเรียบร้อย");setCommitteeMode("register");requestAnimationFrame(()=>document.getElementById("committee-panel")?.scrollIntoView({block:"start",behavior:"smooth"}));}
   }
   const chosenSets = committeeSets.filter(p=>selected.includes(p.id));
+  const todayDay=bangkokDay(new Date());
+  const todaySets=committeeSets.filter(p=>bangkokDay(p.createdAt)===todayDay);
+  const knownCreators=Array.from(new Set(committeeSets.map(p=>typeof p.creator==="string"?p.creator.trim():"").filter(Boolean))).sort((a,b)=>a.localeCompare(b,"th"));
+  const visibleSets=committeeSets.filter(p=>(!dateFilter||(dateFilter==="unknown"?!bangkokDay(p.createdAt):bangkokDay(p.createdAt)===dateFilter))&&(!creatorFilter||(creatorFilter==="__unknown__"?!p.creator:p.creator===creatorFilter))).slice().reverse();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -261,6 +286,9 @@ export default function Personnel2570() {
         <p className={styles.hint}>ทะเบียนเก็บเฉพาะในเบราว์เซอร์เครื่องนี้ ไม่ใช่ทะเบียนกลาง และไม่เผยแพร่ข้อมูลชุดกรรมการขึ้นเซิร์ฟเวอร์</p>{committeeMode==="create" && committeeSets.length>0 && <div className={styles.actions} style={{marginTop:8}}><button type="button" className={styles.secondary} onClick={()=>{setCommitteeMessage("");setCommitteeMode("register");}}>เปิดชุดที่บันทึกไว้ ({committeeSets.length})</button><button type="button" className={styles.secondary} onClick={()=>{const latest=committeeSets.find(x=>selected.includes(x.id))||committeeSets[committeeSets.length-1];if(latest)editCommittee(latest);}}>เรียกชุดเดิมกลับมา</button></div>}
         {committeeMessage && <p role="status" className={styles.notice}>{committeeMessage}</p>}
         {committeeMode==="create" ? <>
+          <label htmlFor="committee-creator" style={{marginTop:15}}>ชื่อผู้จัดทำ</label>
+          <div className={styles.searchInput}><input id="committee-creator" list="committee-creator-list" value={creator} onChange={e=>setCreator(e.target.value)} maxLength={150} placeholder="พิมพ์ชื่อผู้จัดทำ (จำไว้สำหรับชุดถัดไป)" autoComplete="off"/></div>
+          <datalist id="committee-creator-list">{knownCreators.map(name=><option key={name} value={name}/>)}</datalist>
           <label htmlFor="committee-job" style={{marginTop:15}}>ชื่องาน / รายการ</label>
           <div className={styles.searchInput}><input id="committee-job" value={job} onChange={e=>setJob(e.target.value)} placeholder="ระบุชื่องานจัดซื้อจัดจ้าง"/></div>
           <label style={{marginTop:15}}>ประเภทชุด คกก.</label>
@@ -300,15 +328,23 @@ export default function Personnel2570() {
             <button type="button" className={styles.primary} onClick={submitChecklist}>พิมพ์ Checklist A4</button>
           </>}
         </> : <>
+          <div className={styles.actions} style={{margin:"14px 0",alignItems:"center"}}>
+            <strong>วันนี้ {todaySets.length} ชุด · สะสม {committeeSets.length} ชุด</strong>
+            <button type="button" className={!dateFilter?styles.primary:styles.secondary} onClick={()=>setDateFilter("")}>ทุกวัน</button>
+            <button type="button" className={dateFilter===todayDay?styles.primary:styles.secondary} onClick={()=>setDateFilter(todayDay)}>วันนี้</button>
+            <button type="button" className={dateFilter==="unknown"?styles.primary:styles.secondary} onClick={()=>setDateFilter("unknown")}>ชุดเดิมไม่ทราบวันที่</button>
+            <input type="date" aria-label="ค้นหาวันที่สร้าง" value={dateFilter==="unknown"?"":dateFilter} onChange={e=>setDateFilter(e.target.value)} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:8}}/>
+            <select aria-label="กรองผู้จัดทำ" value={creatorFilter} onChange={e=>setCreatorFilter(e.target.value)} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:8}}><option value="">ผู้จัดทำทุกคน</option><option value="__unknown__">ไม่ระบุผู้จัดทำ</option>{knownCreators.map(name=><option key={name} value={name}>{name}</option>)}</select>
+          </div>
           <div className={styles.actions} style={{margin:"15px 0"}}>
             <button type="button" className={styles.secondary} onClick={newCommittee}>+ สร้างชุด</button>
-            <button type="button" className={styles.secondary} onClick={()=>setSelected(committeeSets.map(p=>p.id))}>เลือกทั้งหมด</button>
+            <button type="button" className={styles.secondary} onClick={()=>setSelected(old=>Array.from(new Set([...old,...visibleSets.map(p=>p.id)])))}>เลือกทั้งหมดที่แสดง</button>
             <button type="button" className={styles.secondary} onClick={()=>setSelected([])}>ล้างการเลือก</button>
             <button type="button" className={styles.primary} disabled={!chosenSets.length} onClick={()=>printCommittees(chosenSets,true)}>พิมพ์แบบย่อ A4 (12 ชุด/หน้า)</button>
             <button type="button" className={styles.secondary} onClick={openChecklist}>พิมพ์ Checklist A4 (เลือกแบบฟอร์ม)</button>
           </div>
           <p className={styles.hint}>เลือก {chosenSets.length} ชุด · แบบย่อ {Math.ceil(chosenSets.length/12)} หน้า A4 · 2 คอลัมน์ × 6 แถว · ป้าย 95 × 45 มม. · พิมพ์ขนาดจริง 100% ปิดหัวและท้ายกระดาษ</p>
-          {!committeeSets.length?<p className={styles.hint}>ยังไม่มีชุดกรรมการ กรุณาสร้างชุดก่อน</p>:<div className={styles.tableScroll}><table><thead><tr><th>เลือก</th><th>ชื่องาน / หัวข้อ</th><th>รายชื่อกรรมการ</th><th>จัดการ</th></tr></thead><tbody>{committeeSets.map(item=><tr key={item.id}><td><input type="checkbox" aria-label={"เลือก "+item.title} checked={selected.includes(item.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,item.id]:old.filter(id=>id!==item.id))}/></td><td><strong>{item.title}</strong><div>{item.heading}</div></td><td>{item.members.map((p,i)=><div key={i}>{i+1}. {p.name}</div>)}</td><td><button type="button" className={styles.secondary} onClick={()=>editCommittee(item)}>แก้ไข</button> <button type="button" className={styles.secondary} onClick={()=>{if(window.confirm("ลบชุดนี้จากเครื่องนี้หรือไม่?")&&persistCommittee(committeeSets.filter(p=>p.id!==item.id)))setSelected(old=>old.filter(id=>id!==item.id));}}>ลบ</button></td></tr>)}</tbody></table></div>}
+          {!committeeSets.length?<p className={styles.hint}>ยังไม่มีชุดกรรมการ กรุณาสร้างชุดก่อน</p>:<div className={styles.tableScroll}><table><thead><tr><th>เลือก</th><th>วันที่สร้าง</th><th>ผู้จัดทำ</th><th>ชื่องาน / หัวข้อ</th><th>รายชื่อกรรมการ</th><th>จัดการ</th></tr></thead><tbody>{visibleSets.length===0&&<tr><td colSpan={6}>ไม่พบรายการตามตัวกรอง</td></tr>}{visibleSets.map(item=><tr key={item.id}><td><input type="checkbox" aria-label={"เลือก "+item.title} checked={selected.includes(item.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,item.id]:old.filter(id=>id!==item.id))}/></td><td>{committeeDateLabel(item.createdAt)}</td><td>{typeof item.creator==="string"&&item.creator.trim()?item.creator:"ไม่ระบุ"}</td><td><strong>{item.title}</strong><div>{item.heading}</div></td><td>{item.members.map((p,i)=><div key={i}>{i+1}. {p.name}</div>)}</td><td><button type="button" className={styles.secondary} onClick={()=>editCommittee(item)}>แก้ไข</button> <button type="button" className={styles.secondary} onClick={()=>{if(window.confirm("ลบชุดนี้จากเครื่องนี้หรือไม่?")&&persistCommittee(committeeSets.filter(p=>p.id!==item.id)))setSelected(old=>old.filter(id=>id!==item.id));}}>ลบ</button></td></tr>)}</tbody></table></div>}
         </>}
       </section>}
 
