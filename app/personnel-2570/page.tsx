@@ -6,6 +6,27 @@ import styles from "./personnel.module.css";
 
 type Staff = { name: string; position: string; workplace: string };
 const DIRECTORY = "/personnel-2570-directory.json";
+
+type CommitteeSet = { id: string; title: string; heading: string; members: Staff[] };
+const COMMITTEE_STORAGE = "personnel-2570-committee-sets-v1";
+const roles = ["ประธานกรรมการ", "กรรมการ คนที่ 1", "กรรมการ คนที่ 2"];
+const staffKey = (p: Staff) => JSON.stringify([p.name,p.position,p.workplace]);
+const htmlText = (value: string) => value.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c] || c));
+function printCommittees(items: CommitteeSet[], compact: boolean) {
+  if (!items.length) return;
+  const win = window.open("", "_blank", "width=850,height=900");
+  if (!win) { window.alert("กรุณาอนุญาตหน้าต่างพิมพ์"); return; }
+  const label = (item: CommitteeSet) => compact
+    ? '<article class="label"><header>'+htmlText(item.heading)+'</header>'+item.members.map((p,i)=>'<div class="line">'+(i+1)+'. '+htmlText(p.name)+'</div>').join("")+'</article>'
+    : '<article class="full"><h1>'+htmlText(item.heading)+'</h1><p>'+htmlText(item.title)+'</p><table><thead><tr><th>ลำดับ</th><th>ชื่อ–นามสกุล</th><th>ตำแหน่ง</th><th>หน่วยงาน</th></tr></thead><tbody>'+item.members.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+htmlText(p.name)+'</td><td>'+htmlText(p.position)+'</td><td>'+htmlText(p.workplace)+'</td></tr>').join("")+'</tbody></table></article>';
+  const groups = compact ? Array.from({length:Math.ceil(items.length/12)},(_,i)=>items.slice(i*12,i*12+12)) : items.map(item=>[item]);
+  const pages = groups.map(group=>'<section class="sheet '+(compact?'compact':'large')+'">'+group.map(label).join("")+'</section>').join("");
+  win.document.open();
+  win.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>พิมพ์รายชื่อ คกก.</title><style>@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"TH SarabunPSK","Sarabun","Noto Sans Thai",sans-serif;color:#000}.sheet{width:190mm;break-after:page;page-break-after:always}.sheet:last-child{break-after:auto;page-break-after:auto}.compact{display:grid;grid-template-columns:repeat(2,95mm);grid-auto-rows:45mm;align-content:start}.label{border:1px solid #555;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid}.label header{font-size:16pt;font-weight:bold;text-align:center;border-bottom:1px solid #555;min-height:10mm;display:flex;align-items:center;justify-content:center;padding:1mm 2mm;line-height:1.15}.line{font-size:15pt;flex:1;display:flex;align-items:center;border-bottom:1px solid #999;padding:1mm 3mm;line-height:1.1;overflow-wrap:anywhere}.line:last-child{border-bottom:0}.full{padding:8mm 0}.full h1{text-align:center;font-size:20pt}.full p{font-size:16pt}.full table{width:100%;border-collapse:collapse;font-size:16pt}.full th,.full td{border:1px solid #555;padding:3mm;text-align:left;vertical-align:top}@media screen{body{background:#e6eaf0;padding:12px}.sheet{background:white;margin:0 auto 12px;padding:0}.print{position:sticky;top:0;display:block;margin:0 auto 12px;padding:9px 20px}}@media print{.print{display:none}}</style></head><body><button class="print" onclick="window.print()">พิมพ์ / บันทึก PDF</button>'+pages+'</body></html>');
+  win.document.close();
+  win.focus();
+}
+
 function clean(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 190) : "";
 }
@@ -30,6 +51,41 @@ export default function Personnel2570() {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [query, setQuery] = useState("");
   const [workplace, setWorkplace] = useState("");
+
+  const [committeeMode,setCommitteeMode] = useState<"create"|"register"|"print"|null>(null);
+  const [committeeSets,setCommitteeSets] = useState<CommitteeSet[]>([]);
+  const [selected,setSelected] = useState<string[]>([]);
+  const [job,setJob] = useState("");
+  const [heading,setHeading] = useState("คณะกรรมการตรวจรับพัสดุ");
+  const [members,setMembers] = useState<(Staff|null)[]>([null,null,null]);
+  const [memberQueries,setMemberQueries] = useState(["","",""]);
+  const [editing,setEditing] = useState<string|null>(null);
+  const [committeeMessage,setCommitteeMessage] = useState("");
+  useEffect(()=>{
+    try {
+      const raw = localStorage.getItem(COMMITTEE_STORAGE);
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) setCommitteeSets(list.filter((x: CommitteeSet)=>x && typeof x.id==="string" && typeof x.title==="string" && typeof x.heading==="string" && Array.isArray(x.members) && x.members.length===3 && x.members.every(p=>p && typeof p.name==="string" && typeof p.position==="string" && typeof p.workplace==="string")));
+      }
+    } catch { setCommitteeMessage("ไม่สามารถอ่านทะเบียนในเครื่องนี้ได้"); }
+  },[]);
+  function persistCommittee(next: CommitteeSet[]) {
+    try { localStorage.setItem(COMMITTEE_STORAGE,JSON.stringify(next)); setCommitteeSets(next); return true; }
+    catch { setCommitteeMessage("บันทึกไม่ได้ กรุณาตรวจสอบพื้นที่จัดเก็บของเบราว์เซอร์"); return false; }
+  }
+  function newCommittee() { setJob("");setHeading("คณะกรรมการตรวจรับพัสดุ");setMembers([null,null,null]);setMemberQueries(["","",""]);setEditing(null);setCommitteeMessage("");setCommitteeMode("create"); }
+  function editCommittee(item: CommitteeSet) {setJob(item.title);setHeading(item.heading);setMembers(item.members);setMemberQueries(item.members.map(p=>p.name));setEditing(item.id);setCommitteeMessage("");setCommitteeMode("create");}
+  function saveCommittee() {
+    if (!job.trim() || !heading.trim() || members.some(p=>!p)) {setCommitteeMessage("กรุณากรอกชื่องาน หัวข้อ และเลือกบุคลากรให้ครบ 3 คน");return;}
+    const chosen = members.filter((p):p is Staff=>p!==null);
+    if (new Set(chosen.map(staffKey)).size!==3) {setCommitteeMessage("รายชื่อกรรมการต้องไม่ซ้ำกัน");return;}
+    const item: CommitteeSet = {id:editing || crypto.randomUUID(),title:job.trim(),heading:heading.trim(),members:chosen};
+    const next = editing ? committeeSets.map(p=>p.id===editing?item:p) : [...committeeSets,item];
+    if (persistCommittee(next)) {setSelected(old=>Array.from(new Set([...old,item.id])));setCommitteeMessage("บันทึกชุดเรียบร้อย");setCommitteeMode("register");}
+  }
+  const chosenSets = committeeSets.filter(p=>selected.includes(p.id));
+
   useEffect(() => {
     const controller = new AbortController();
     fetch(DIRECTORY, { signal: controller.signal, cache: "no-store" })
@@ -72,9 +128,54 @@ export default function Personnel2570() {
             <span><Search size={15} /> ค้นหาอัตโนมัติ ไม่ต้องกด Enter</span>
             <span><ShieldCheck size={15} /> แสดงเฉพาะ 3 ข้อมูลที่กำหนด</span>
           </div>
+
+          <div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:15}}>
+            <button type="button" className={styles.secondary} onClick={newCommittee}>สร้างชุด คกก.</button>
+            <button type="button" className={styles.secondary} onClick={()=>{setCommitteeMessage("");setCommitteeMode("register");}}>ทะเบียนชุด คกก.</button>
+            <button type="button" className={styles.secondary} onClick={()=>{setCommitteeMessage("");setCommitteeMode("print");}}>พิมพ์รายชื่อ</button>
+          </div>
         </div>
         <div className={styles.heroIcon}><UsersRound size={86} strokeWidth={1.3} /></div>
       </header>
+
+
+      {committeeMode && <section className={styles.searchBox} style={{margin:"20px 0"}}>
+        <div className={styles.actions} style={{justifyContent:"space-between",marginBottom:15}}>
+          <h2 style={{fontSize:18,color:"#194f78",fontWeight:800}}>{committeeMode==="create"?"สร้างชุด คกก.":committeeMode==="print"?"เลือกชุดสำหรับพิมพ์":"ทะเบียนชุด คกก."}</h2>
+          <button type="button" className={styles.secondary} onClick={()=>setCommitteeMode(null)}>ปิด</button>
+        </div>
+        <p className={styles.hint}>ทะเบียนเก็บเฉพาะในเบราว์เซอร์เครื่องนี้ ไม่ใช่ทะเบียนกลาง และไม่เผยแพร่ข้อมูลชุดกรรมการขึ้นเซิร์ฟเวอร์</p>
+        {committeeMessage && <p role="status" className={styles.notice}>{committeeMessage}</p>}
+        {committeeMode==="create" ? <>
+          <label htmlFor="committee-job" style={{marginTop:15}}>ชื่องาน / รายการ</label>
+          <div className={styles.searchInput}><input id="committee-job" value={job} onChange={e=>setJob(e.target.value)} placeholder="ระบุชื่องานจัดซื้อจัดจ้าง"/></div>
+          <label htmlFor="committee-heading" style={{marginTop:15}}>หัวข้อที่พิมพ์ติดหน้าแฟ้ม</label>
+          <div className={styles.searchInput}><input id="committee-heading" list="committee-headings" value={heading} onChange={e=>setHeading(e.target.value)}/></div>
+          <datalist id="committee-headings"><option value="คณะกรรมการตรวจรับพัสดุ"/><option value="รายงานผลกำหนด SPEC."/><option value="เสนอ..."/></datalist>
+          {roles.map((role,i)=>{
+            const q=key(memberQueries[i]);
+            const options=q&&!members[i]?records.filter(p=>key(p.name+" "+p.position+" "+p.workplace).includes(q)&&!members.some(m=>m&&staffKey(m)===staffKey(p))).slice(0,12):[];
+            return <div key={role} style={{marginTop:18}}>
+              <label htmlFor={"committee-member-"+i}>{i+1}. {role}</label>
+              <div className={styles.searchInput}><Search size={18}/><input id={"committee-member-"+i} autoComplete="off" disabled={status!=="ready"} value={memberQueries[i]} onChange={e=>{setMemberQueries(old=>old.map((v,j)=>j===i?e.target.value:v));setMembers(old=>old.map((v,j)=>j===i?null:v));}} placeholder="ค้นหาชื่อ–นามสกุล"/></div>
+              {members[i] && <p style={{color:"#277a58",fontSize:13,margin:"5px 0"}}>{members[i]?.position} · {members[i]?.workplace}</p>}
+              {options.map((p,j)=><button type="button" key={staffKey(p)+j} style={{display:"block",width:"100%",textAlign:"left",borderBottom:"1px solid #dce8ef",padding:9,background:"white",cursor:"pointer"}} onClick={()=>{setMembers(old=>old.map((v,k)=>k===i?p:v));setMemberQueries(old=>old.map((v,k)=>k===i?p.name:v));}}><strong>{p.name}</strong><span style={{display:"block",fontSize:12,color:"#657e92"}}>{p.position} · {p.workplace}</span></button>)}
+              {q&&!members[i]&&!options.length&&status==="ready"&&<p className={styles.hint}>ไม่พบรายชื่อที่ยังไม่ได้เลือก</p>}
+            </div>;
+          })}
+          <div className={styles.actions} style={{marginTop:18}}><button className={styles.primary} type="button" onClick={saveCommittee}>บันทึกชุด คกก.</button><button type="button" className={styles.secondary} onClick={()=>setCommitteeMode("register")}>ยกเลิก</button></div>
+        </> : <>
+          <div className={styles.actions} style={{margin:"15px 0"}}>
+            <button type="button" className={styles.secondary} onClick={newCommittee}>+ สร้างชุด</button>
+            <button type="button" className={styles.secondary} onClick={()=>setSelected(committeeSets.map(p=>p.id))}>เลือกทั้งหมด</button>
+            <button type="button" className={styles.secondary} onClick={()=>setSelected([])}>ล้างการเลือก</button>
+            <button type="button" className={styles.primary} disabled={!chosenSets.length} onClick={()=>printCommittees(chosenSets,true)}>พิมพ์แบบย่อ A4 (12 ชุด/หน้า)</button>
+            <button type="button" className={styles.secondary} disabled={!chosenSets.length} onClick={()=>printCommittees(chosenSets,false)}>พิมพ์ A4 แบบเต็ม (ร่าง)</button>
+          </div>
+          <p className={styles.hint}>เลือก {chosenSets.length} ชุด · แบบย่อ {Math.ceil(chosenSets.length/12)} หน้า A4 · 2 คอลัมน์ × 6 แถว · ป้าย 95 × 45 มม. · พิมพ์ขนาดจริง 100% ปิดหัวและท้ายกระดาษ</p>
+          {!committeeSets.length?<p className={styles.hint}>ยังไม่มีชุดกรรมการ กรุณาสร้างชุดก่อน</p>:<div className={styles.tableScroll}><table><thead><tr><th>เลือก</th><th>ชื่องาน / หัวข้อ</th><th>รายชื่อกรรมการ</th><th>จัดการ</th></tr></thead><tbody>{committeeSets.map(item=><tr key={item.id}><td><input type="checkbox" aria-label={"เลือก "+item.title} checked={selected.includes(item.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,item.id]:old.filter(id=>id!==item.id))}/></td><td><strong>{item.title}</strong><div>{item.heading}</div></td><td>{item.members.map((p,i)=><div key={i}>{i+1}. {p.name}</div>)}</td><td><button type="button" className={styles.secondary} onClick={()=>editCommittee(item)}>แก้ไข</button> <button type="button" className={styles.secondary} onClick={()=>{if(window.confirm("ลบชุดนี้จากเครื่องนี้หรือไม่?")&&persistCommittee(committeeSets.filter(p=>p.id!==item.id)))setSelected(old=>old.filter(id=>id!==item.id));}}>ลบ</button></td></tr>)}</tbody></table></div>}
+        </>}
+      </section>}
 
       <section className={styles.notice}>
         <ShieldCheck size={20} />
