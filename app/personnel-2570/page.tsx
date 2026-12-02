@@ -10,7 +10,7 @@ const DIRECTORY = "/personnel-2570-directory.json";
 type CommitteeSet = { id: string; title: string; heading: string; members: Staff[] };
 const COMMITTEE_STORAGE = "personnel-2570-committee-sets-v1";
 const roles = ["ประธานกรรมการ", "กรรมการ คนที่ 1", "กรรมการ คนที่ 2"];
-const committeeHeadings = ["คณะกรรมการตรวจรับพัสดุ", "คณะกรรมการกำหนด Spec."];
+const committeeHeadings = ["คณะกรรมการตรวจรับพัสดุ", "คณะกรรมการกำหนด Spec.", "คณะกรรมการผู้พิจารณาผล", "ผู้ควบคุมงาน"];
 const staffKey = (p: Staff) => JSON.stringify([p.name,p.position,p.workplace]);
 const htmlText = (value: string) => value.replace(/[&<>"']/g, c => (({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"} as Record<string, string>)[c] || c));
 function printCommittees(items: CommitteeSet[], compact: boolean) {
@@ -54,6 +54,48 @@ function printCommittees(items: CommitteeSet[], compact: boolean) {
   win.focus();
 }
 
+
+type ChecklistType = "small" | "medium" | "bid" | "construction";
+const checklistTypes: {value:ChecklistType;label:string}[] = [
+ {value:"small",label:"1. Checklist ไม่เกิน 1 แสนบาท"},
+ {value:"medium",label:"2. Checklist เกิน 1 แสนบาท ถึง 5 แสนบาท"},
+ {value:"bid",label:"3. Checklist เกิน 5 แสนบาท (e-bid)"},
+ {value:"construction",label:"4. Checklist เกิน 5 แสนบาท (e-bid) งานก่อสร้าง"}
+];
+type ChecklistSlot = {key:string;label:string;count:number};
+function checklistSlots(type:ChecklistType):ChecklistSlot[] {
+ const count=type==="small"?1:3;
+ const high=type==="bid"||type==="construction";
+ return [{key:"spec",label:high?"รายชื่อคณะกรรมการกำหนด Spec.":"รายชื่อผู้กำหนด Spec.",count},...(high?[{key:"review",label:"รายชื่อคณะกรรมการผู้พิจารณาผล",count:3}]:[]),{key:"inspection",label:high?"รายชื่อคณะกรรมการตรวจรับพัสดุ":"คณะกรรมการตรวจรับพัสดุ",count},...(type==="construction"?[{key:"supervision",label:"รายชื่อผู้ควบคุมงาน",count:2}]:[])];
+}
+function printChecklist(type:ChecklistType,title:string,unit:string,plan:string,checks:number[],groups:Record<string,Staff[]>) {
+ const high=type==="bid"||type==="construction";
+ const docs=[
+ high?"Tracking พัสดุ (บันทึกขออนุมัติจัดซื้อ/จัดจ้าง) พร้อมลงนามหัวหน้าหน่วยงานและผู้ตรวจสอบ":"ใบตรวจสอบความจำเป็น (บันทึกขออนุมัติจัดซื้อ/จัดจ้าง) พร้อมลงนามหัวหน้าหน่วยงาน",
+ high?"สำเนาแผนโครงการหรือแหล่งเงินอื่นๆ (ทำเครื่องหมายดอกจันทร์หรือไฮไลท์ รายการที่จะซื้อ)":"สำเนาแผน (ทำเครื่องหมายดอกจันทร์ หรือไฮไลท์ รายการที่จะซื้อ)",
+ "รหัสสินค้ามีครบทุกรายการที่ขอซื้อ กรณีไม่มีรหัส (เป็นรายการใหม่) ต้องผ่านขั้นตอนการอนุมัติซื้อจาก ผอ.",
+ "ใบเสนอราคา (พร้อมคู่เทียบ) กรณีไม่มีคู่เทียบ ให้ทางผู้ขายทำหนังสือรับรองว่าเป็นผู้แทนเพียงผู้เดียว",
+ "สเปค (ทางหน่วยงานผู้ขอซื้อต้องมีไฟล์เวิร์ดไว้ให้ กรณีเป็นสินค้าใหม่ไม่เคยซื้อมาก่อนบันทึกเป็นไฟล์ชื่อ (รหัสวัสดุ หรือชื่อวัสดุ))",
+ "รายชื่อกรรมการผู้กำหนดสเปค และผู้ตรวจรับแนบมาครบถ้วน",
+ "ชื่อสินค้าที่ขอซื้อต้องตรงกับแผน หากไม่ตรงต้องแก้ไข"
+ ];
+ const tick=(value:boolean)=>'<span class="tick">'+(value?'✓':'')+'</span>';
+ const sections=checklistSlots(type).map((slot,i)=>{
+ const rows=Array.from({length:slot.count},(_,j)=>{
+ const person=groups[slot.key]?.[j];
+ const role=slot.key==="supervision"||slot.count===1?"":j===0?" (ประธาน)":" (กรรมการ)";
+ return '<div class="person">'+(slot.count>1?(i+1)+'.'+(j+1)+' ':'')+'ชื่อ-สกุล <span class="filled name">'+htmlText(person?.name||"")+'</span> ตำแหน่ง <span class="filled position">'+htmlText(person?.position||"")+'</span>'+role+'</div>';
+ }).join("");
+ return '<section class="group"><div class="groupTitle"><span>'+(i+1)+'. '+htmlText(slot.label)+'</span><span>จำนวน '+slot.count+' คน</span></div>'+rows+'</section>';
+ }).join("");
+ const threshold=type==="small"?"กรณีวงเงินไม่เกิน 1 แสนบาท":type==="medium"?"กรณีวงเงินเกิน 1 แสนบาทขึ้นไป":"กรณีวงเงินเกิน 5 แสนบาทขึ้นไป";
+ const win=window.open("","_blank","width=850,height=1000");
+ if(!win){window.alert("กรุณาอนุญาตหน้าต่างพิมพ์");return;}
+ win.document.open();
+ win.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>Checklist '+htmlText(title)+'</title><style>@page{size:A4 portrait;margin:14mm 12mm}*{box-sizing:border-box}body{margin:0;color:#000;font-family:"TH SarabunPSK","TH Sarabun New","Sarabun",sans-serif;font-size:16pt;line-height:1.2}main{max-width:186mm;margin:auto}.heading{text-align:center;font-weight:bold;margin-bottom:5mm;font-size:17pt}.checklist{border:1px solid #000;padding:3mm 3mm;margin-bottom:4mm}.plan{text-align:center;margin-bottom:2mm}.tick{display:inline-flex;justify-content:center;align-items:center;width:3.4mm;height:3.4mm;border:1px solid #000;margin-right:2mm;font-size:11pt;vertical-align:middle}.doc{display:flex;align-items:baseline;gap:1mm;margin:1mm 0}.doc .tick{flex-shrink:0}.unit,.jobline{margin:1.5mm 0}.filled{border-bottom:1px dotted #555;display:inline;overflow-wrap:anywhere}.name{display:inline-block;min-width:55mm}.position{display:inline-block;min-width:38mm}.groupTitle{display:flex;justify-content:space-between;font-weight:600;margin:2mm 0}.group{margin:3mm 0;break-inside:avoid}.person{margin:1.8mm 0;line-height:1.3}.threshold{font-weight:bold;text-decoration:underline;margin-top:3mm}.note{margin-top:4mm}.print{display:block;margin:0 auto 10px;padding:8px 16px}@media screen{body{background:#e5e9ef;padding:12px}main{background:#fff;padding:12mm;max-width:210mm;min-height:297mm;box-shadow:0 1px 6px #aaa}}@media print{.print{display:none}}</style></head><body><button class="print" onclick="window.print()">พิมพ์ / บันทึก PDF</button><main><div class="heading">แนวทางการปฏิบัติตามพระราชบัญญัติฯและระเบียบพัสดุ พ.ศ.2560<br>เอกสารประกอบในการขอจัดซื้อ/จัดจ้าง</div><div class="checklist"><div class="plan">'+tick(plan==="yes")+'ซื้อตามแผน &nbsp;&nbsp;&nbsp; '+tick(plan==="no")+'ซื้อไม่มีแผน</div>'+docs.map((d,i)=>'<div class="doc">'+tick(checks.includes(i+1))+'<span>'+(i+1)+'. '+htmlText(d)+'</span></div>').join("")+'</div><div class="unit">ชื่อหน่วยงาน <span class="filled">'+htmlText(unit||"................................................................................................")+'</span></div><div class="jobline">รายการ <span class="filled">'+htmlText(title)+'</span></div><div class="threshold">'+threshold+'</div>'+sections+(high?'<div class="note">หมายเหตุ<br>– รายชื่อคณะกรรมการชุดที่ 2 ต้องไม่ซ้ำกับชุดที่ 3</div>':'')+'</main></body></html>');
+ win.document.close();win.focus();
+}
+
 function clean(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 190) : "";
 }
@@ -79,7 +121,7 @@ export default function Personnel2570() {
   const [query, setQuery] = useState("");
   const [workplace, setWorkplace] = useState("");
 
-  const [committeeMode,setCommitteeMode] = useState<"create"|"register"|"print"|null>(null);
+  const [committeeMode,setCommitteeMode] = useState<"create"|"register"|"print"|"checklist"|null>(null);
   const [committeeSets,setCommitteeSets] = useState<CommitteeSet[]>([]);
   const [selected,setSelected] = useState<string[]>([]);
   const [job,setJob] = useState("");
@@ -88,12 +130,39 @@ export default function Personnel2570() {
   const [memberQueries,setMemberQueries] = useState(["","",""]);
   const [editing,setEditing] = useState<string|null>(null);
   const [committeeMessage,setCommitteeMessage] = useState("");
+  const [memberCount,setMemberCount] = useState(3);
+  const [checklistType,setChecklistType] = useState<ChecklistType|null>(null);
+  const [checklistJob,setChecklistJob] = useState("");
+  const [checklistUnit,setChecklistUnit] = useState("");
+  const [checklistPlan,setChecklistPlan] = useState("");
+  const [checklistChecks,setChecklistChecks] = useState<number[]>([]);
+  const [checklistSetIds,setChecklistSetIds] = useState<Record<string,string>>({});
+  function openChecklist() {
+    const first=chosenSets[0];
+    setChecklistJob(first?.title||"");setChecklistUnit("");setChecklistType(null);setChecklistPlan("");setChecklistChecks([]);setChecklistSetIds({});setCommitteeMessage("");setCommitteeMode("checklist");
+  }
+  function submitChecklist() {
+    if(!checklistType || !checklistJob.trim()) {setCommitteeMessage("กรุณาเลือกแบบ Checklist และกรอกชื่อรายการ");return;}
+    const groups:Record<string,Staff[]>={};
+    const slots=checklistSlots(checklistType);
+    for(const slot of slots) {
+      const entry=committeeSets.find(item=>item.id===checklistSetIds[slot.key]);
+      if(entry && entry.members.length!==slot.count) {setCommitteeMessage("จำนวนคนไม่ตรงกับแบบฟอร์ม: "+slot.label);return;}
+      if(entry && entry.title.trim()!==checklistJob.trim()) {setCommitteeMessage("ชื่อรายการของชุดที่เลือกไม่ตรงกับรายการ Checklist");return;}
+      groups[slot.key]=entry?.members||[];
+    }
+    if (!Object.values(groups).some(group=>group.length)) {setCommitteeMessage("กรุณาเลือกชุดกรรมการอย่างน้อย 1 ชุดก่อนพิมพ์");return;}
+    if(groups.review?.some(p=>groups.inspection?.some(q=>staffKey(p)===staffKey(q)))) {setCommitteeMessage("คณะกรรมการผู้พิจารณาผลต้องไม่ซ้ำกับคณะกรรมการตรวจรับตามหมายเหตุในแบบฟอร์ม");return;}
+    if(slots.some(slot=>!groups[slot.key].length) && !window.confirm("บางชุดยังไม่ได้เลือก ระบบจะเว้นช่องไว้สำหรับกรอกภายหลัง ต้องการพิมพ์หรือไม่?"))return;
+    setCommitteeMessage("");printChecklist(checklistType,checklistJob.trim(),checklistUnit.trim(),checklistPlan,checklistChecks,groups);
+  }
+
   useEffect(()=>{
     try {
       const raw = localStorage.getItem(COMMITTEE_STORAGE);
       if (raw) {
         const list = JSON.parse(raw);
-        if (Array.isArray(list)) setCommitteeSets(list.filter((x: CommitteeSet)=>x && typeof x.id==="string" && typeof x.title==="string" && typeof x.heading==="string" && Array.isArray(x.members) && x.members.length===3 && x.members.every(p=>p && typeof p.name==="string" && typeof p.position==="string" && typeof p.workplace==="string")));
+        if (Array.isArray(list)) setCommitteeSets(list.filter((x: CommitteeSet)=>x && typeof x.id==="string" && typeof x.title==="string" && typeof x.heading==="string" && Array.isArray(x.members) && x.members.length>=1 && x.members.length<=3 && x.members.every(p=>p && typeof p.name==="string" && typeof p.position==="string" && typeof p.workplace==="string")));
       }
     } catch { setCommitteeMessage("ไม่สามารถอ่านทะเบียนในเครื่องนี้ได้"); }
   },[]);
@@ -101,15 +170,15 @@ export default function Personnel2570() {
     try { localStorage.setItem(COMMITTEE_STORAGE,JSON.stringify(next)); setCommitteeSets(next); return true; }
     catch { setCommitteeMessage("บันทึกไม่ได้ กรุณาตรวจสอบพื้นที่จัดเก็บของเบราว์เซอร์"); return false; }
   }
-  function newCommittee() { setJob("");setHeading("คณะกรรมการตรวจรับพัสดุ");setMembers([null,null,null]);setMemberQueries(["","",""]);setEditing(null);setCommitteeMessage("");setCommitteeMode("create"); }
-  function editCommittee(item: CommitteeSet) {setJob(item.title);setHeading(item.heading);setMembers(item.members);setMemberQueries(item.members.map(p=>p.name));setEditing(item.id);setCommitteeMessage("");setCommitteeMode("create");}
+  function newCommittee() { setMemberCount(3);setJob("");setHeading("คณะกรรมการตรวจรับพัสดุ");setMembers([null,null,null]);setMemberQueries(["","",""]);setEditing(null);setCommitteeMessage("");setCommitteeMode("create"); }
+  function editCommittee(item: CommitteeSet) {setMemberCount(item.members.length);setJob(item.title);setHeading(item.heading);setMembers([...item.members,...Array.from({length:3-item.members.length},()=>null)]);setMemberQueries([...item.members.map(p=>p.name),...Array.from({length:3-item.members.length},()=>"")]);setEditing(item.id);setCommitteeMessage("");setCommitteeMode("create");}
   function saveCommittee() {
     if (!job.trim()) {setCommitteeMessage("ยังไม่ได้กรอกชื่องาน / รายการ");document.getElementById("committee-job")?.focus();return;}
     if (!heading.trim()) {setCommitteeMessage("ยังไม่ได้กรอกหัวข้อที่พิมพ์ติดหน้าแฟ้ม");document.getElementById("committee-heading")?.focus();return;}
-    const missing = members.findIndex(p=>!p);
+    const missing = members.slice(0,memberCount).findIndex(p=>!p);
     if (missing!==-1) {setCommitteeMessage("ยังไม่ได้เลือกรายชื่อ: "+roles[missing]);document.getElementById("committee-member-"+missing)?.focus();return;}
-    const chosen = members.filter((p):p is Staff=>p!==null);
-    if (new Set(chosen.map(staffKey)).size!==3) {setCommitteeMessage("รายชื่อกรรมการต้องไม่ซ้ำกัน");return;}
+    const chosen = members.slice(0,memberCount).filter((p):p is Staff=>p!==null);
+    if (new Set(chosen.map(staffKey)).size!==memberCount) {setCommitteeMessage("รายชื่อกรรมการต้องไม่ซ้ำกัน");return;}
     const item: CommitteeSet = {id:editing || (typeof crypto.randomUUID==="function"?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2)),title:job.trim(),heading:heading.trim(),members:chosen};
     const next = editing ? committeeSets.map(p=>p.id===editing?item:p) : [...committeeSets,item];
     if (persistCommittee(next)) {setSelected(old=>Array.from(new Set([...old,item.id])));setCommitteeMessage("บันทึกชุดเรียบร้อย");setCommitteeMode("register");requestAnimationFrame(()=>document.getElementById("committee-panel")?.scrollIntoView({block:"start",behavior:"smooth"}));}
@@ -171,7 +240,7 @@ export default function Personnel2570() {
 
       {committeeMode && <section id="committee-panel" className={styles.searchBox} style={{margin:"20px 0"}}>
         <div className={styles.actions} style={{justifyContent:"space-between",marginBottom:15}}>
-          <h2 style={{fontSize:18,color:"#194f78",fontWeight:800}}>{committeeMode==="create"?"สร้างชุด คกก.":committeeMode==="print"?"เลือกชุดสำหรับพิมพ์":"ทะเบียนชุด คกก."}</h2>
+          <h2 style={{fontSize:18,color:"#194f78",fontWeight:800}}>{committeeMode==="create"?"สร้างชุด คกก.":committeeMode==="print"?"เลือกชุดสำหรับพิมพ์":committeeMode==="checklist"?"เลือกแบบ Checklist A4":"ทะเบียนชุด คกก."}</h2>
           <button type="button" className={styles.secondary} onClick={()=>setCommitteeMode(null)}>ปิด</button>
         </div>
         <p className={styles.hint}>ทะเบียนเก็บเฉพาะในเบราว์เซอร์เครื่องนี้ ไม่ใช่ทะเบียนกลาง และไม่เผยแพร่ข้อมูลชุดกรรมการขึ้นเซิร์ฟเวอร์</p>
@@ -181,16 +250,17 @@ export default function Personnel2570() {
           <div className={styles.searchInput}><input id="committee-job" value={job} onChange={e=>setJob(e.target.value)} placeholder="ระบุชื่องานจัดซื้อจัดจ้าง"/></div>
           <label style={{marginTop:15}}>ประเภทชุด คกก.</label>
           <div className={styles.actions} role="group" aria-label="ประเภทชุด คกก.">
-            {committeeHeadings.map(value=><button key={value} type="button" aria-pressed={heading===value} className={heading===value?styles.primary:styles.secondary} onClick={()=>setHeading(value)}>{value}</button>)}
+            {committeeHeadings.map(value=><button key={value} type="button" aria-pressed={heading===value} className={heading===value?styles.primary:styles.secondary} onClick={()=>{setHeading(value);if(value==="ผู้ควบคุมงาน")setMemberCount(2);}}>{value}</button>)}
           </div>
           <label htmlFor="committee-heading" style={{marginTop:15}}>หัวข้อที่พิมพ์ติดหน้าแฟ้ม</label>
           <div className={styles.searchInput}><input id="committee-heading" list="committee-headings" value={heading} onChange={e=>setHeading(e.target.value)}/></div>
           <datalist id="committee-headings"><option value="คณะกรรมการตรวจรับพัสดุ"/><option value="คณะกรรมการกำหนด Spec."/><option value="รายงานผลกำหนด SPEC."/><option value="เสนอ..."/></datalist>
-          {roles.map((role,i)=>{
+          <label style={{marginTop:15}}>จำนวนบุคลากร</label><div className={styles.actions}>{[1,2,3].map(n=><button type="button" key={n} aria-pressed={memberCount===n} className={memberCount===n?styles.primary:styles.secondary} onClick={()=>setMemberCount(n)}>{n} คน</button>)}</div>
+          {roles.slice(0,memberCount).map((role,i)=>{
             const q=key(memberQueries[i]);
-            const options=q&&!members[i]?records.filter(p=>key(p.name+" "+p.position+" "+p.workplace).includes(q)&&!members.some(m=>m&&staffKey(m)===staffKey(p))).slice(0,12):[];
+            const options=q&&!members[i]?records.filter(p=>key(p.name+" "+p.position+" "+p.workplace).includes(q)&&!members.slice(0,memberCount).some(m=>m&&staffKey(m)===staffKey(p))).slice(0,12):[];
             return <div key={role} style={{marginTop:18}}>
-              <label htmlFor={"committee-member-"+i}>{i+1}. {role}</label>
+              <label htmlFor={"committee-member-"+i}>{i+1}. {heading.includes("ควบคุมงาน")?"ผู้ควบคุมงาน":memberCount===1?"ผู้รับผิดชอบ":role}</label>
               <div className={styles.searchInput}><Search size={18}/><input id={"committee-member-"+i} autoComplete="off" disabled={status!=="ready"} value={memberQueries[i]} onChange={e=>{setMemberQueries(old=>old.map((v,j)=>j===i?e.target.value:v));setMembers(old=>old.map((v,j)=>j===i?null:v));}} placeholder="ค้นหาชื่อ–นามสกุล"/></div>
               {members[i] && <p style={{color:"#277a58",fontSize:13,margin:"5px 0"}}>{members[i]?.position} · {members[i]?.workplace}</p>}
               {options.map((p,j)=><button type="button" key={staffKey(p)+j} style={{display:"block",width:"100%",textAlign:"left",borderBottom:"1px solid #dce8ef",padding:9,background:"white",cursor:"pointer"}} onClick={()=>{setMembers(old=>old.map((v,k)=>k===i?p:v));setMemberQueries(old=>old.map((v,k)=>k===i?p.name:v));}}><strong>{p.name}</strong><span style={{display:"block",fontSize:12,color:"#657e92"}}>{p.position} · {p.workplace}</span></button>)}
@@ -198,15 +268,42 @@ export default function Personnel2570() {
             </div>;
           })}
           {committeeMessage && <p role="alert" className={styles.error} style={{marginTop:14}}>{committeeMessage}</p>}
-          <p className={styles.hint}>เลือกแล้ว {members.filter(Boolean).length}/3 คน · {job.trim()?"ระบุชื่องานแล้ว":"ยังไม่ได้ระบุชื่องาน"}</p>
+          <p className={styles.hint}>เลือกแล้ว {members.slice(0,memberCount).filter(Boolean).length}/{memberCount} คน · {job.trim()?"ระบุชื่องานแล้ว":"ยังไม่ได้ระบุชื่องาน"}</p>
           <div className={styles.actions} style={{marginTop:18}}><button className={styles.primary} type="button" onClick={saveCommittee}>บันทึกชุด คกก.</button><button type="button" className={styles.secondary} onClick={()=>setCommitteeMode("register")}>ยกเลิก</button></div>
+
+        </> : committeeMode==="checklist" ? <>
+          <label style={{marginTop:15}} htmlFor="checklist-type">1. เลือกแบบ Checklist</label>
+          <select id="checklist-type" value={checklistType||""} onChange={e=>{setChecklistType((e.target.value||null) as ChecklistType|null);setChecklistSetIds({});setCommitteeMessage("");}} style={{width:"100%",padding:12,border:"1px solid #cbd5e1",borderRadius:8}}>
+            <option value="">-- เลือกแบบฟอร์มก่อน --</option>{checklistTypes.map(t=><option value={t.value} key={t.value}>{t.label}</option>)}
+          </select>
+          {checklistType && <>
+            <label style={{marginTop:15}} htmlFor="checklist-job">2. ชื่อรายการ</label>
+            <div className={styles.searchInput}><input id="checklist-job" list="checklist-jobs" value={checklistJob} onChange={e=>{setChecklistJob(e.target.value);setChecklistSetIds({});}}/></div>
+            <datalist id="checklist-jobs">{Array.from(new Set(committeeSets.map(p=>p.title))).map(title=><option key={title} value={title}/>)}</datalist>
+            <label style={{marginTop:15}} htmlFor="checklist-unit">ชื่อหน่วยงาน</label>
+            <div className={styles.searchInput}><input id="checklist-unit" value={checklistUnit} onChange={e=>setChecklistUnit(e.target.value)} placeholder="ระบุหน่วยงานเจ้าของเรื่อง"/></div>
+            <label style={{marginTop:15}}>3. เลือกชุดกรรมการที่บันทึกไว้</label>
+            {checklistSlots(checklistType).map(slot=><div key={slot.key} style={{margin:"12px 0"}}>
+              <label htmlFor={"slot-"+slot.key}>{slot.label} ({slot.count} คน)</label>
+              <select id={"slot-"+slot.key} value={checklistSetIds[slot.key]||""} onChange={e=>setChecklistSetIds(old=>({...old,[slot.key]:e.target.value}))} style={{width:"100%",padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>
+                <option value="">-- ยังไม่เลือก / เว้นว่าง --</option>
+                {committeeSets.filter(item=>item.members.length===slot.count && item.title.trim()===checklistJob.trim() && (slot.key==="spec"?/spec|กำหนด/i.test(item.heading):slot.key==="review"?item.heading.includes("พิจารณาผล"):slot.key==="inspection"?item.heading.includes("ตรวจรับ"):item.heading.includes("ควบคุมงาน"))).map(item=><option key={item.id} value={item.id}>{item.heading} · {item.members.map(p=>p.name).join(" / ")}</option>)}
+              </select>
+            </div>)}
+            <label style={{marginTop:15}}>4. รายการตรวจเอกสาร (เลือกเฉพาะที่ตรวจแล้ว)</label>
+            <div className={styles.actions}>{[["yes","ซื้อตามแผน"],["no","ซื้อไม่มีแผน"],["","ไม่ระบุ"]].map(([value,label])=><button key={value} type="button" className={checklistPlan===value?styles.primary:styles.secondary} onClick={()=>setChecklistPlan(value)}>{label}</button>)}</div>
+            {["ใบตรวจสอบความจำเป็น / Tracking พัสดุ","สำเนาแผน","รหัสสินค้า","ใบเสนอราคา","Spec.","รายชื่อกรรมการ","ชื่อสินค้าตรงกับแผน"].map((label,i)=><label key={i} style={{display:"flex",gap:8,margin:"8px 0",fontWeight:400}}><input type="checkbox" checked={checklistChecks.includes(i+1)} onChange={e=>setChecklistChecks(old=>e.target.checked?[...old,i+1]:old.filter(n=>n!==i+1))}/>{i+1}. {label}</label>)}
+            {committeeMessage&&<p className={styles.error} role="alert">{committeeMessage}</p>}
+            <div className={styles.actions} style={{marginTop:15}}><button type="button" className={styles.primary} onClick={submitChecklist}>แสดงตัวอย่าง Checklist A4</button><button type="button" className={styles.secondary} onClick={()=>setCommitteeMode("register")}>กลับทะเบียน</button></div>
+          </>}
+
         </> : <>
           <div className={styles.actions} style={{margin:"15px 0"}}>
             <button type="button" className={styles.secondary} onClick={newCommittee}>+ สร้างชุด</button>
             <button type="button" className={styles.secondary} onClick={()=>setSelected(committeeSets.map(p=>p.id))}>เลือกทั้งหมด</button>
             <button type="button" className={styles.secondary} onClick={()=>setSelected([])}>ล้างการเลือก</button>
             <button type="button" className={styles.primary} disabled={!chosenSets.length} onClick={()=>printCommittees(chosenSets,true)}>พิมพ์แบบย่อ A4 (12 ชุด/หน้า)</button>
-            <button type="button" className={styles.secondary} disabled={!chosenSets.length} onClick={()=>printCommittees(chosenSets,false)}>พิมพ์ A4 แบบเต็ม (ร่าง)</button>
+            <button type="button" className={styles.secondary} onClick={openChecklist}>พิมพ์ Checklist A4 (เลือกแบบฟอร์ม)</button>
           </div>
           <p className={styles.hint}>เลือก {chosenSets.length} ชุด · แบบย่อ {Math.ceil(chosenSets.length/12)} หน้า A4 · 2 คอลัมน์ × 6 แถว · ป้าย 95 × 45 มม. · พิมพ์ขนาดจริง 100% ปิดหัวและท้ายกระดาษ</p>
           {!committeeSets.length?<p className={styles.hint}>ยังไม่มีชุดกรรมการ กรุณาสร้างชุดก่อน</p>:<div className={styles.tableScroll}><table><thead><tr><th>เลือก</th><th>ชื่องาน / หัวข้อ</th><th>รายชื่อกรรมการ</th><th>จัดการ</th></tr></thead><tbody>{committeeSets.map(item=><tr key={item.id}><td><input type="checkbox" aria-label={"เลือก "+item.title} checked={selected.includes(item.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,item.id]:old.filter(id=>id!==item.id))}/></td><td><strong>{item.title}</strong><div>{item.heading}</div></td><td>{item.members.map((p,i)=><div key={i}>{i+1}. {p.name}</div>)}</td><td><button type="button" className={styles.secondary} onClick={()=>editCommittee(item)}>แก้ไข</button> <button type="button" className={styles.secondary} onClick={()=>{if(window.confirm("ลบชุดนี้จากเครื่องนี้หรือไม่?")&&persistCommittee(committeeSets.filter(p=>p.id!==item.id)))setSelected(old=>old.filter(id=>id!==item.id));}}>ลบ</button></td></tr>)}</tbody></table></div>}
