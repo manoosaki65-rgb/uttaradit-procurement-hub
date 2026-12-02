@@ -10,8 +10,9 @@ const DIRECTORY = "/personnel-2570-directory.json";
 type CommitteeSet = { id: string; title: string; heading: string; members: Staff[] };
 const COMMITTEE_STORAGE = "personnel-2570-committee-sets-v1";
 const roles = ["ประธานกรรมการ", "กรรมการ คนที่ 1", "กรรมการ คนที่ 2"];
+const committeeHeadings = ["คณะกรรมการตรวจรับพัสดุ", "คณะกรรมการกำหนด Spec."];
 const staffKey = (p: Staff) => JSON.stringify([p.name,p.position,p.workplace]);
-const htmlText = (value: string) => value.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c] || c));
+const htmlText = (value: string) => value.replace(/[&<>"']/g, c => (({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"} as Record<string, string>)[c] || c));
 function printCommittees(items: CommitteeSet[], compact: boolean) {
   if (!items.length) return;
   const win = window.open("", "_blank", "width=850,height=900");
@@ -175,9 +176,13 @@ export default function Personnel2570() {
         {committeeMode==="create" ? <>
           <label htmlFor="committee-job" style={{marginTop:15}}>ชื่องาน / รายการ</label>
           <div className={styles.searchInput}><input id="committee-job" value={job} onChange={e=>setJob(e.target.value)} placeholder="ระบุชื่องานจัดซื้อจัดจ้าง"/></div>
+          <label style={{marginTop:15}}>ประเภทชุด คกก.</label>
+          <div className={styles.actions} role="group" aria-label="ประเภทชุด คกก.">
+            {committeeHeadings.map(value=><button key={value} type="button" aria-pressed={heading===value} className={heading===value?styles.primary:styles.secondary} onClick={()=>setHeading(value)}>{value}</button>)}
+          </div>
           <label htmlFor="committee-heading" style={{marginTop:15}}>หัวข้อที่พิมพ์ติดหน้าแฟ้ม</label>
           <div className={styles.searchInput}><input id="committee-heading" list="committee-headings" value={heading} onChange={e=>setHeading(e.target.value)}/></div>
-          <datalist id="committee-headings"><option value="คณะกรรมการตรวจรับพัสดุ"/><option value="รายงานผลกำหนด SPEC."/><option value="เสนอ..."/></datalist>
+          <datalist id="committee-headings"><option value="คณะกรรมการตรวจรับพัสดุ"/><option value="คณะกรรมการกำหนด Spec."/><option value="รายงานผลกำหนด SPEC."/><option value="เสนอ..."/></datalist>
           {roles.map((role,i)=>{
             const q=key(memberQueries[i]);
             const options=q&&!members[i]?records.filter(p=>key(p.name+" "+p.position+" "+p.workplace).includes(q)&&!members.some(m=>m&&staffKey(m)===staffKey(p))).slice(0,12):[];
