@@ -104,12 +104,15 @@ export default function Personnel2570() {
   function newCommittee() { setJob("");setHeading("คณะกรรมการตรวจรับพัสดุ");setMembers([null,null,null]);setMemberQueries(["","",""]);setEditing(null);setCommitteeMessage("");setCommitteeMode("create"); }
   function editCommittee(item: CommitteeSet) {setJob(item.title);setHeading(item.heading);setMembers(item.members);setMemberQueries(item.members.map(p=>p.name));setEditing(item.id);setCommitteeMessage("");setCommitteeMode("create");}
   function saveCommittee() {
-    if (!job.trim() || !heading.trim() || members.some(p=>!p)) {setCommitteeMessage("กรุณากรอกชื่องาน หัวข้อ และเลือกบุคลากรให้ครบ 3 คน");return;}
+    if (!job.trim()) {setCommitteeMessage("ยังไม่ได้กรอกชื่องาน / รายการ");document.getElementById("committee-job")?.focus();return;}
+    if (!heading.trim()) {setCommitteeMessage("ยังไม่ได้กรอกหัวข้อที่พิมพ์ติดหน้าแฟ้ม");document.getElementById("committee-heading")?.focus();return;}
+    const missing = members.findIndex(p=>!p);
+    if (missing!==-1) {setCommitteeMessage("ยังไม่ได้เลือกรายชื่อ: "+roles[missing]);document.getElementById("committee-member-"+missing)?.focus();return;}
     const chosen = members.filter((p):p is Staff=>p!==null);
     if (new Set(chosen.map(staffKey)).size!==3) {setCommitteeMessage("รายชื่อกรรมการต้องไม่ซ้ำกัน");return;}
-    const item: CommitteeSet = {id:editing || crypto.randomUUID(),title:job.trim(),heading:heading.trim(),members:chosen};
+    const item: CommitteeSet = {id:editing || (typeof crypto.randomUUID==="function"?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2)),title:job.trim(),heading:heading.trim(),members:chosen};
     const next = editing ? committeeSets.map(p=>p.id===editing?item:p) : [...committeeSets,item];
-    if (persistCommittee(next)) {setSelected(old=>Array.from(new Set([...old,item.id])));setCommitteeMessage("บันทึกชุดเรียบร้อย");setCommitteeMode("register");}
+    if (persistCommittee(next)) {setSelected(old=>Array.from(new Set([...old,item.id])));setCommitteeMessage("บันทึกชุดเรียบร้อย");setCommitteeMode("register");requestAnimationFrame(()=>document.getElementById("committee-panel")?.scrollIntoView({block:"start",behavior:"smooth"}));}
   }
   const chosenSets = committeeSets.filter(p=>selected.includes(p.id));
 
@@ -166,7 +169,7 @@ export default function Personnel2570() {
       </header>
 
 
-      {committeeMode && <section className={styles.searchBox} style={{margin:"20px 0"}}>
+      {committeeMode && <section id="committee-panel" className={styles.searchBox} style={{margin:"20px 0"}}>
         <div className={styles.actions} style={{justifyContent:"space-between",marginBottom:15}}>
           <h2 style={{fontSize:18,color:"#194f78",fontWeight:800}}>{committeeMode==="create"?"สร้างชุด คกก.":committeeMode==="print"?"เลือกชุดสำหรับพิมพ์":"ทะเบียนชุด คกก."}</h2>
           <button type="button" className={styles.secondary} onClick={()=>setCommitteeMode(null)}>ปิด</button>
@@ -194,6 +197,8 @@ export default function Personnel2570() {
               {q&&!members[i]&&!options.length&&status==="ready"&&<p className={styles.hint}>ไม่พบรายชื่อที่ยังไม่ได้เลือก</p>}
             </div>;
           })}
+          {committeeMessage && <p role="alert" className={styles.error} style={{marginTop:14}}>{committeeMessage}</p>}
+          <p className={styles.hint}>เลือกแล้ว {members.filter(Boolean).length}/3 คน · {job.trim()?"ระบุชื่องานแล้ว":"ยังไม่ได้ระบุชื่องาน"}</p>
           <div className={styles.actions} style={{marginTop:18}}><button className={styles.primary} type="button" onClick={saveCommittee}>บันทึกชุด คกก.</button><button type="button" className={styles.secondary} onClick={()=>setCommitteeMode("register")}>ยกเลิก</button></div>
         </> : <>
           <div className={styles.actions} style={{margin:"15px 0"}}>
