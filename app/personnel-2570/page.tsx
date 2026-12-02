@@ -206,6 +206,21 @@ export default function Personnel2570() {
   }
   function newCommittee() { setCreator(rememberedCreator);setMemberCount(3);setJob("");setHeading("คณะกรรมการตรวจรับพัสดุ");setMembers([null,null,null]);setMemberQueries(["","",""]);setEditing(null);setCommitteeMessage("");setCommitteeMode("create"); }
   function editCommittee(item: CommitteeSet) {setCreator(typeof item.creator==="string"?item.creator:"");setMemberCount(item.members.length);setJob(item.title);setHeading(item.heading);setMembers([...item.members,...Array.from({length:3-item.members.length},()=>null)]);setMemberQueries([...item.members.map(p=>p.name),...Array.from({length:3-item.members.length},()=>"")]);setEditing(item.id);setCommitteeMessage("");setCommitteeMode("create");}
+  function reuseCommittee(item: CommitteeSet) {
+    setCreator(rememberedCreator);
+    setMemberCount(item.members.length);
+    setJob(item.title);
+    setHeading(item.heading);
+    setMembers([...item.members,...Array.from({length:3-item.members.length},()=>null)]);
+    setMemberQueries([...item.members.map(p=>p.name),...Array.from({length:3-item.members.length},()=>"")]);
+    setEditing(null);
+    setCommitteeMessage("นำรายชื่อชุดเดิมมาแล้ว เปลี่ยนชื่อรายการแล้วบันทึกเป็นชุดใหม่ได้เลย");
+    setCommitteeMode("create");
+    requestAnimationFrame(()=>{
+      const input=document.getElementById("committee-job") as HTMLInputElement|null;
+      input?.focus();input?.select();
+    });
+  }
   function saveCommittee() {
     if (!job.trim()) {setCommitteeMessage("ยังไม่ได้กรอกชื่องาน / รายการ");document.getElementById("committee-job")?.focus();return;}
     if (!heading.trim()) {setCommitteeMessage("ยังไม่ได้กรอกหัวข้อที่พิมพ์ติดหน้าแฟ้ม");document.getElementById("committee-heading")?.focus();return;}
@@ -283,7 +298,7 @@ export default function Personnel2570() {
           <h2 style={{fontSize:18,color:"#194f78",fontWeight:800}}>{committeeMode==="create"?"สร้างชุด คกก.":committeeMode==="print"?"เลือกชุดสำหรับพิมพ์":committeeMode==="checklist"?"เลือกแบบ Checklist A4":"ทะเบียนชุด คกก."}</h2>
           <button type="button" className={styles.secondary} onClick={()=>setCommitteeMode(null)}>ปิด</button>
         </div>
-        <p className={styles.hint}>ทะเบียนเก็บเฉพาะในเบราว์เซอร์เครื่องนี้ ไม่ใช่ทะเบียนกลาง และไม่เผยแพร่ข้อมูลชุดกรรมการขึ้นเซิร์ฟเวอร์</p>{committeeMode==="create" && committeeSets.length>0 && <div className={styles.actions} style={{marginTop:8}}><button type="button" className={styles.secondary} onClick={()=>{setCommitteeMessage("");setCommitteeMode("register");}}>เปิดชุดที่บันทึกไว้ ({committeeSets.length})</button><button type="button" className={styles.secondary} onClick={()=>{const latest=committeeSets.find(x=>selected.includes(x.id))||committeeSets[committeeSets.length-1];if(latest)editCommittee(latest);}}>เรียกชุดเดิมกลับมา</button></div>}
+        <p className={styles.hint}>ทะเบียนเก็บเฉพาะในเบราว์เซอร์เครื่องนี้ ไม่ใช่ทะเบียนกลาง และไม่เผยแพร่ข้อมูลชุดกรรมการขึ้นเซิร์ฟเวอร์</p>{committeeMode==="create" && committeeSets.length>0 && <div className={styles.actions} style={{marginTop:8}}><button type="button" className={styles.secondary} onClick={()=>{setCommitteeMessage("");setCommitteeMode("register");}}>เปิดชุดที่บันทึกไว้ ({committeeSets.length})</button><button type="button" className={styles.secondary} onClick={()=>{const latest=committeeSets.find(x=>selected.includes(x.id))||committeeSets[committeeSets.length-1];if(latest)reuseCommittee(latest);}}>ใช้ชุดล่าสุดซ้ำ</button></div>}
         {committeeMessage && <p role="status" className={styles.notice}>{committeeMessage}</p>}
         {committeeMode==="create" ? <>
           <label htmlFor="committee-creator" style={{marginTop:15}}>ชื่อผู้จัดทำ</label>
@@ -312,7 +327,7 @@ export default function Personnel2570() {
           })}
           {committeeMessage && <p role="alert" className={styles.error} style={{marginTop:14}}>{committeeMessage}</p>}
           <p className={styles.hint}>เลือกแล้ว {members.slice(0,memberCount).filter(Boolean).length}/{memberCount} คน · {job.trim()?"ระบุชื่องานแล้ว":"ยังไม่ได้ระบุชื่องาน"}</p>
-          <div className={styles.actions} style={{marginTop:18}}><button className={styles.primary} type="button" onClick={saveCommittee}>บันทึกชุด คกก.</button><button type="button" className={styles.secondary} onClick={()=>setCommitteeMode("register")}>ยกเลิก</button></div>
+          <div className={styles.actions} style={{marginTop:18}}><button className={styles.primary} type="button" onClick={saveCommittee}>{editing?"บันทึกการแก้ไข":"บันทึกชุดใหม่"}</button><button type="button" className={styles.secondary} onClick={()=>setCommitteeMode("register")}>ยกเลิก</button></div>
 
         </> : committeeMode==="checklist" ? <>
           <div className={styles.actions} style={{margin:"12px 0"}}>{checklistTypes.map(t=><button key={t.value} type="button" className={checklistType===t.value?styles.primary:styles.secondary} onClick={()=>chooseChecklist(t.value)}>{t.label}</button>)}</div>
@@ -344,7 +359,7 @@ export default function Personnel2570() {
             <button type="button" className={styles.secondary} onClick={openChecklist}>พิมพ์ Checklist A4 (เลือกแบบฟอร์ม)</button>
           </div>
           <p className={styles.hint}>เลือก {chosenSets.length} ชุด · แบบย่อ {Math.ceil(chosenSets.length/12)} หน้า A4 · 2 คอลัมน์ × 6 แถว · ป้าย 95 × 45 มม. · พิมพ์ขนาดจริง 100% ปิดหัวและท้ายกระดาษ</p>
-          {!committeeSets.length?<p className={styles.hint}>ยังไม่มีชุดกรรมการ กรุณาสร้างชุดก่อน</p>:<div className={styles.tableScroll}><table><thead><tr><th>เลือก</th><th>วันที่สร้าง</th><th>ผู้จัดทำ</th><th>ชื่องาน / หัวข้อ</th><th>รายชื่อกรรมการ</th><th>จัดการ</th></tr></thead><tbody>{visibleSets.length===0&&<tr><td colSpan={6}>ไม่พบรายการตามตัวกรอง</td></tr>}{visibleSets.map(item=><tr key={item.id}><td><input type="checkbox" aria-label={"เลือก "+item.title} checked={selected.includes(item.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,item.id]:old.filter(id=>id!==item.id))}/></td><td>{committeeDateLabel(item.createdAt)}</td><td>{typeof item.creator==="string"&&item.creator.trim()?item.creator:"ไม่ระบุ"}</td><td><strong>{item.title}</strong><div>{item.heading}</div></td><td>{item.members.map((p,i)=><div key={i}>{i+1}. {p.name}</div>)}</td><td><button type="button" className={styles.secondary} onClick={()=>editCommittee(item)}>แก้ไข</button> <button type="button" className={styles.secondary} onClick={()=>{if(window.confirm("ลบชุดนี้จากเครื่องนี้หรือไม่?")&&persistCommittee(committeeSets.filter(p=>p.id!==item.id)))setSelected(old=>old.filter(id=>id!==item.id));}}>ลบ</button></td></tr>)}</tbody></table></div>}
+          {!committeeSets.length?<p className={styles.hint}>ยังไม่มีชุดกรรมการ กรุณาสร้างชุดก่อน</p>:<div className={styles.tableScroll}><table><thead><tr><th>เลือก</th><th>วันที่สร้าง</th><th>ผู้จัดทำ</th><th>ชื่องาน / หัวข้อ</th><th>รายชื่อกรรมการ</th><th>จัดการ</th></tr></thead><tbody>{visibleSets.length===0&&<tr><td colSpan={6}>ไม่พบรายการตามตัวกรอง</td></tr>}{visibleSets.map(item=><tr key={item.id}><td><input type="checkbox" aria-label={"เลือก "+item.title} checked={selected.includes(item.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,item.id]:old.filter(id=>id!==item.id))}/></td><td>{committeeDateLabel(item.createdAt)}</td><td>{typeof item.creator==="string"&&item.creator.trim()?item.creator:"ไม่ระบุ"}</td><td><strong>{item.title}</strong><div>{item.heading}</div></td><td>{item.members.map((p,i)=><div key={i}>{i+1}. {p.name}</div>)}</td><td><button type="button" className={styles.secondary} onClick={()=>editCommittee(item)}>แก้ไข</button> <button type="button" className={styles.primary} onClick={()=>reuseCommittee(item)}>ใช้ชุดนี้ซ้ำ</button> <button type="button" className={styles.secondary} onClick={()=>{if(window.confirm("ลบชุดนี้จากเครื่องนี้หรือไม่?")&&persistCommittee(committeeSets.filter(p=>p.id!==item.id)))setSelected(old=>old.filter(id=>id!==item.id));}}>ลบ</button></td></tr>)}</tbody></table></div>}
         </>}
       </section>}
 
