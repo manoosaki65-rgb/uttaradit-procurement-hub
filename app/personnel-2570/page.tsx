@@ -168,7 +168,16 @@ export default function Personnel2570() {
       const raw = localStorage.getItem(COMMITTEE_STORAGE);
       if (raw) {
         const list = JSON.parse(raw);
-        if (Array.isArray(list)) setCommitteeSets(list.filter((x: CommitteeSet)=>x && typeof x.id==="string" && typeof x.title==="string" && typeof x.heading==="string" && Array.isArray(x.members) && x.members.length>=1 && x.members.length<=3 && x.members.every(p=>p && typeof p.name==="string" && typeof p.position==="string" && typeof p.workplace==="string")));
+        if (Array.isArray(list)) {
+          const valid:CommitteeSet[] = list.filter((x: CommitteeSet)=>x && typeof x.id==="string" && typeof x.title==="string" && typeof x.heading==="string" && Array.isArray(x.members) && x.members.length>=1 && x.members.length<=3 && x.members.every(p=>p && typeof p.name==="string" && typeof p.position==="string" && typeof p.workplace==="string"));
+          setCommitteeSets(valid);
+          if(valid.length) {
+            let lastId:string|null=null;
+            try {lastId=localStorage.getItem(COMMITTEE_STORAGE+"-last");}catch{}
+            const last=valid.find(x=>x.id===lastId)||valid[valid.length-1];
+            setSelected([last.id]);setCommitteeMode("register");
+          }
+        }
       }
     } catch { setCommitteeMessage("ไม่สามารถอ่านทะเบียนในเครื่องนี้ได้"); }
   },[]);
@@ -187,7 +196,7 @@ export default function Personnel2570() {
     if (new Set(chosen.map(staffKey)).size!==memberCount) {setCommitteeMessage("รายชื่อกรรมการต้องไม่ซ้ำกัน");return;}
     const item: CommitteeSet = {id:editing || (typeof crypto.randomUUID==="function"?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2)),title:job.trim(),heading:heading.trim(),members:chosen};
     const next = editing ? committeeSets.map(p=>p.id===editing?item:p) : [...committeeSets,item];
-    if (persistCommittee(next)) {setSelected(old=>Array.from(new Set([...old,item.id])));setCommitteeMessage("บันทึกชุดเรียบร้อย");setCommitteeMode("register");requestAnimationFrame(()=>document.getElementById("committee-panel")?.scrollIntoView({block:"start",behavior:"smooth"}));}
+    if (persistCommittee(next)) {try{localStorage.setItem(COMMITTEE_STORAGE+"-last",item.id);}catch{}setSelected(old=>Array.from(new Set([...old,item.id])));setCommitteeMessage("บันทึกชุดเรียบร้อย");setCommitteeMode("register");requestAnimationFrame(()=>document.getElementById("committee-panel")?.scrollIntoView({block:"start",behavior:"smooth"}));}
   }
   const chosenSets = committeeSets.filter(p=>selected.includes(p.id));
 
@@ -236,7 +245,7 @@ export default function Personnel2570() {
 
           <div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:15}}>
             <button type="button" className={styles.secondary} onClick={newCommittee}>สร้างชุด คกก.</button>
-            <button type="button" className={styles.secondary} onClick={()=>{setCommitteeMessage("");setCommitteeMode("register");}}>ทะเบียนชุด คกก.</button>
+            <button type="button" className={styles.secondary} onClick={()=>{setCommitteeMessage("");setCommitteeMode("register");}}>ทะเบียนชุด คกก. ({committeeSets.length})</button>
             <button type="button" className={styles.secondary} onClick={()=>{setCommitteeMessage("");setCommitteeMode("print");}}>พิมพ์รายชื่อ</button>
           </div>
         </div>
@@ -249,7 +258,7 @@ export default function Personnel2570() {
           <h2 style={{fontSize:18,color:"#194f78",fontWeight:800}}>{committeeMode==="create"?"สร้างชุด คกก.":committeeMode==="print"?"เลือกชุดสำหรับพิมพ์":committeeMode==="checklist"?"เลือกแบบ Checklist A4":"ทะเบียนชุด คกก."}</h2>
           <button type="button" className={styles.secondary} onClick={()=>setCommitteeMode(null)}>ปิด</button>
         </div>
-        <p className={styles.hint}>ทะเบียนเก็บเฉพาะในเบราว์เซอร์เครื่องนี้ ไม่ใช่ทะเบียนกลาง และไม่เผยแพร่ข้อมูลชุดกรรมการขึ้นเซิร์ฟเวอร์</p>
+        <p className={styles.hint}>ทะเบียนเก็บเฉพาะในเบราว์เซอร์เครื่องนี้ ไม่ใช่ทะเบียนกลาง และไม่เผยแพร่ข้อมูลชุดกรรมการขึ้นเซิร์ฟเวอร์</p>{committeeMode==="create" && committeeSets.length>0 && <div className={styles.actions} style={{marginTop:8}}><button type="button" className={styles.secondary} onClick={()=>{setCommitteeMessage("");setCommitteeMode("register");}}>เปิดชุดที่บันทึกไว้ ({committeeSets.length})</button><button type="button" className={styles.secondary} onClick={()=>{const latest=committeeSets.find(x=>selected.includes(x.id))||committeeSets[committeeSets.length-1];if(latest)editCommittee(latest);}}>เรียกชุดเดิมกลับมา</button></div>}
         {committeeMessage && <p role="status" className={styles.notice}>{committeeMessage}</p>}
         {committeeMode==="create" ? <>
           <label htmlFor="committee-job" style={{marginTop:15}}>ชื่องาน / รายการ</label>
