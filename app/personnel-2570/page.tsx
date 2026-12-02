@@ -17,13 +17,39 @@ function printCommittees(items: CommitteeSet[], compact: boolean) {
   const win = window.open("", "_blank", "width=850,height=900");
   if (!win) { window.alert("กรุณาอนุญาตหน้าต่างพิมพ์"); return; }
   const label = (item: CommitteeSet) => compact
-    ? '<article class="label"><header>'+htmlText(item.heading)+'</header>'+item.members.map((p,i)=>'<div class="line">'+(i+1)+'. '+htmlText(p.name)+'</div>').join("")+'</article>'
+    ? '<article class="label"><header>'+htmlText(item.heading)+'</header><div class="job"><span>รายการ: '+htmlText(item.title)+'</span></div>'+item.members.map((p,i)=>'<div class="line">'+(i+1)+'. '+htmlText(p.name)+'</div>').join("")+'</article>'
     : '<article class="full"><h1>'+htmlText(item.heading)+'</h1><p>'+htmlText(item.title)+'</p><table><thead><tr><th>ลำดับ</th><th>ชื่อ–นามสกุล</th><th>ตำแหน่ง</th><th>หน่วยงาน</th></tr></thead><tbody>'+item.members.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+htmlText(p.name)+'</td><td>'+htmlText(p.position)+'</td><td>'+htmlText(p.workplace)+'</td></tr>').join("")+'</tbody></table></article>';
   const groups = compact ? Array.from({length:Math.ceil(items.length/12)},(_,i)=>items.slice(i*12,i*12+12)) : items.map(item=>[item]);
   const pages = groups.map(group=>'<section class="sheet '+(compact?'compact':'large')+'">'+group.map(label).join("")+'</section>').join("");
   win.document.open();
-  win.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>พิมพ์รายชื่อ คกก.</title><style>@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"TH SarabunPSK","Sarabun","Noto Sans Thai",sans-serif;color:#000}.sheet{width:190mm;break-after:page;page-break-after:always}.sheet:last-child{break-after:auto;page-break-after:auto}.compact{display:grid;grid-template-columns:repeat(2,95mm);grid-auto-rows:45mm;align-content:start}.label{border:1px solid #555;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid}.label header{font-size:16pt;font-weight:bold;text-align:center;border-bottom:1px solid #555;min-height:10mm;display:flex;align-items:center;justify-content:center;padding:1mm 2mm;line-height:1.15}.line{font-size:15pt;flex:1;display:flex;align-items:center;border-bottom:1px solid #999;padding:1mm 3mm;line-height:1.1;overflow-wrap:anywhere}.line:last-child{border-bottom:0}.full{padding:8mm 0}.full h1{text-align:center;font-size:20pt}.full p{font-size:16pt}.full table{width:100%;border-collapse:collapse;font-size:16pt}.full th,.full td{border:1px solid #555;padding:3mm;text-align:left;vertical-align:top}@media screen{body{background:#e6eaf0;padding:12px}.sheet{background:white;margin:0 auto 12px;padding:0}.print{position:sticky;top:0;display:block;margin:0 auto 12px;padding:9px 20px}}@media print{.print{display:none}}</style></head><body><button class="print" onclick="window.print()">พิมพ์ / บันทึก PDF</button>'+pages+'</body></html>');
+  win.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>พิมพ์รายชื่อ คกก.</title><style>@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:"TH SarabunPSK","Sarabun","Noto Sans Thai",sans-serif;color:#000}.sheet{width:190mm;break-after:page;page-break-after:always}.sheet:last-child{break-after:auto;page-break-after:auto}.compact{display:grid;grid-template-columns:repeat(2,95mm);grid-auto-rows:45mm;align-content:start}.label{border:1px solid #555;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid}.label header{font-size:13pt;font-weight:bold;text-align:center;border-bottom:1px solid #555;height:7mm;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:.5mm 2mm;line-height:1.05}.job{height:13mm;flex-shrink:0;display:flex;align-items:center;border-bottom:1px solid #999;padding:.7mm 2mm;font-size:12pt;line-height:1.1;overflow-wrap:anywhere}.job span{display:block;width:100%}.line{font-size:13pt;flex:1;min-height:0;display:flex;align-items:center;border-bottom:1px solid #999;padding:.5mm 2mm;line-height:1.05;overflow-wrap:anywhere}.line:last-child{border-bottom:0}.full{padding:8mm 0}.full h1{text-align:center;font-size:20pt}.full p{font-size:16pt}.full table{width:100%;border-collapse:collapse;font-size:16pt}.full th,.full td{border:1px solid #555;padding:3mm;text-align:left;vertical-align:top}@media screen{body{background:#e6eaf0;padding:12px}.sheet{background:white;margin:0 auto 12px;padding:0}.print{position:sticky;top:0;display:block;margin:0 auto 12px;padding:9px 20px}}@media print{.print{display:none}}</style></head><body><button class="print" onclick="window.print()">พิมพ์ / บันทึก PDF</button>'+pages+'</body></html>');
   win.document.close();
+  const fitLabels = () => {
+    let overflow = false;
+    win.document.querySelectorAll<HTMLElement>(".job").forEach(box => {
+      const label = box.querySelector<HTMLElement>("span");
+      if (!label) return;
+      let size = 12;
+      label.style.fontSize = size + "pt";
+      const available = box.clientHeight - 6;
+      while (label.scrollHeight > available && size > 9) {
+        size -= 0.5;
+        label.style.fontSize = size + "pt";
+      }
+      if (label.scrollHeight > available) overflow = true;
+    });
+    return !overflow;
+  };
+  if (compact) {
+    const printButton = win.document.querySelector<HTMLButtonElement>(".print");
+    if (printButton) {
+      printButton.onclick = () => {
+        if (!fitLabels()) { win.alert("ชื่อรายการบางชุดยาวเกินพื้นที่ป้าย กรุณาย่อชื่อรายการหรือพิมพ์แบบ A4 เต็ม"); return; }
+        win.print();
+      };
+    }
+    void win.document.fonts.ready.then(fitLabels);
+  }
   win.focus();
 }
 
